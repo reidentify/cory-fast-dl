@@ -1,0 +1,105 @@
+name: CI — 3-OS Race Tests, Secret Audit & 5-Platform Build
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security-and-zero-cdn-audit:
+    name: Zero-Secret & Zero-CDN Static Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Scan for accidental hardcoded secrets or private keys
+        run: |
+          set -euo pipefail
+          PATTERN='(ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA|EC|OPENSSH|PRIVATE) KEY-----)'
+          if git grep -I -E "${PATTERN}" -- . ':(exclude).github/workflows/ci.yml'; then
+            echo "::error::Detected potential hardcoded secret or private key in tracked files!"
+            exit 1
+          fi
+          echo "Zero hardcoded secrets detected."
+
+      - name: Verify embedded GUI assets contain zero external HTTP(S) CDN links
+        run: |
+          set -euo pipefail
+          # Allow only W3C standard SVG XML namespace http://www.w3.org/2000/svg
+          LEAKS="$(grep -rnE 'https?://' internal/gui/web/ | grep -v 'http://www.w3.org/2000/svg' || true)"
+          if [[ -n "${LEAKS}" ]]; then
+            echo "::error::External HTTP(S) reference found in Zero-CDN embedded GUI assets:"
+            echo "${LEAKS}"
+            exit 1
+          fi
+          echo "Zero external CDN references verified in internal/gui/web/."
+
+  test-matrix:
+    name: Go Vet & Race Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+          - windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run go test with race detector
+        run: go test -race -v ./...
+
+  smoke-build-5platforms:
+    name: 5-Platform Cross-Compile & Packaging Smoke Test
+    needs: security-and-zero-cdn-audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build all 5 platform bundles and SHA256SUMS
+        env:
+          GOTOOLCHAIN: auto
+          VERSION: 0.1.0-ci
+        run: ./scripts/build-5platforms.sh
+
+      - name: Verify generated artifacts and SHA256SUMS integrity
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c SHA256SUMS
+          test -f cory-fast-dl_0.1.0-ci_windows_amd64.zip
+          test -f cory-fast-dl_0.1.0-ci_windows_arm64.zip
+          test -f cory-fast-dl_0.1.0-ci_darwin_amd64.tar.gz
+          test -f cory-fast-dl_0.1.0-ci_darwin_arm64.tar.gz
+          test -f cory-fast-dl_0.1.0-ci_linux_amd64.tar.gz
+          test -f cory-fast-dl_0.1.0-ci_linux_arm64.tar.gz
+          test -f cory-fast-dl_0.1.0-ci_amd64.deb
+          test -f cory-fast-dl_0.1.0-ci_arm64.deb
+          test -f cory-fast-dl_0.1.0-ci_android_arm64.tar.gz
+          test -f cory-fast-dl_0.1.0-ci_ios_web_pwa.tar.gz
+          test -f cory-fast-dl_0.1.0-ci_ios_web_pwa.zip

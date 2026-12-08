@@ -1,0 +1,33 @@
+# Build & release artifacts (5-platform matrix)
+dist/
+bin/
+*.exe
+*.apk
+*.aab
+*.deb
+*.rpm
+*.dmg
+*.pkg
+*.bundle
+*.app/
+*.ipa
+
+# Runtime staging, resume metadata & security quarantine
+.cory-quarantine/
+*.part
+*.part.meta.json
+*.forensics.json
+
+# Go test & coverage outputs
+*.test
+*.out
+coverage.txt
+coverage.html
+
+# OS & editor metadata
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~

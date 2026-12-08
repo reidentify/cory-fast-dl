@@ -1,0 +1,42 @@
+{
+  "shortcut_name": "Cory Fast DL 直链加速拉取",
+  "platform": "iOS / iPadOS 16+",
+  "description": "将剪贴板中的 GitHub / HuggingFace / F-Droid 链接发送至局域网或本机 Cory Fast DL 网关，提取校验后直链并通过 /api/gateway (WARP/代理隧道) 直接流式下载至 iOS「文件」App。",
+  "variables": {
+    "GATEWAY_ORIGIN": "http://192.168.1.10:18990",
+    "CORY_TOKEN": "<YOUR_LOCAL_AUTH_TOKEN>"
+  },
+  "steps": [
+    {
+      "step": 1,
+      "action": "is.workflow.actions.getclipboard",
+      "output": "TargetInput"
+    },
+    {
+      "step": 2,
+      "action": "is.workflow.actions.downloadurl",
+      "method": "POST",
+      "url": "${GATEWAY_ORIGIN}/api/resolve",
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Cory-Token": "${CORY_TOKEN}"
+      },
+      "json_body": {
+        "input": "${TargetInput}"
+      },
+      "output": "ResolveJSON"
+    },
+    {
+      "step": 3,
+      "action": "is.workflow.actions.getvalueforkey",
+      "key": "gateway_links.1.gateway_url",
+      "note": "默认选取 route=warp 本机流式隧道网关直链；也可切换为 gateway_links.2 (proxy) 或 gateway_links.3 (direct)",
+      "output": "StreamingURL"
+    },
+    {
+      "step": 4,
+      "action": "is.workflow.actions.openurl",
+      "url": "${StreamingURL}&token=${CORY_TOKEN}"
+    }
+  ]
+}

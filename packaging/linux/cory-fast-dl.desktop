@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Cory Fast DL
+GenericName=Multi-Route Accelerated Downloader
+Comment=Single-Core Multi-Route Downloader, WARP/Proxy Benchmark & Fail-Closed Hash Verifier
+Exec=cory-fast-dl gui
+Icon=cory-fast-dl
+Terminal=false
+Categories=Network;FileTransfer;Utility;Development;
+Keywords=download;sha256;proxy;warp;mirror;github;
+StartupNotify=true

@@ -1,0 +1,82 @@
+name: Release — 5-Platform Bundles & Authoritative SHA256SUMS
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version string for manual dry-run build (e.g. 0.1.0)"
+        required: false
+        default: "0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release-5platforms:
+    name: Build, Self-Verify & Publish 5-Platform Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Pre-release go vet & race test gate
+        run: |
+          go vet ./...
+          go test -race ./...
+
+      - name: Build 5-platform release packages and authoritative SHA256SUMS
+        env:
+          GOTOOLCHAIN: auto
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            REL_VER="${GITHUB_REF_NAME#v}"
+          else
+            REL_VER="${{ inputs.version || '0.1.0' }}"
+          fi
+          VERSION="${REL_VER}" ./scripts/build-5platforms.sh
+
+      - name: Closed-loop self-verification using built cory-fast-dl binary
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c SHA256SUMS
+
+          VERIFY_TMP="$(mktemp -d)"
+          tar -xzf cory-fast-dl_*_linux_amd64.tar.gz -C "${VERIFY_TMP}"
+          CORY_BIN="$(find "${VERIFY_TMP}" -type f -name 'cory-fast-dl' | head -n 1)"
+          chmod +x "${CORY_BIN}"
+
+          while read -r digest filename; do
+            [[ -z "${digest}" || -z "${filename}" ]] && continue
+            "${CORY_BIN}" verify "${filename}" --sha256 "${digest}"
+          done < SHA256SUMS
+          rm -rf "${VERIFY_TMP}"
+
+      - name: Upload 5-platform workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cory-fast-dl-5platforms-dist
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release (Tag Push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/SHA256SUMS
+            dist/cory-fast-dl_*
+          generate_release_notes: true
+          fail_on_unmatched_files: true
