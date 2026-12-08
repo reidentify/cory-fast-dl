@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -262,7 +263,7 @@ func TestQuarantineBadFile_IsolatePermissionsRedactionAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat quarantine dir: %v", err)
 	}
-	if qDirInfo.Mode().Perm() != 0o700 {
+	if runtime.GOOS != "windows" && qDirInfo.Mode().Perm() != 0o700 {
 		t.Fatalf("expected quarantine dir mode 0700, got %04o", qDirInfo.Mode().Perm())
 	}
 
@@ -270,7 +271,11 @@ func TestQuarantineBadFile_IsolatePermissionsRedactionAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat quarantined bad file: %v", err)
 	}
-	if badInfo.Mode().Perm() != 0o400 {
+	if runtime.GOOS == "windows" {
+		if badInfo.Mode().Perm()&0o222 != 0 {
+			t.Fatalf("expected quarantined payload to be read-only on Windows, got %04o", badInfo.Mode().Perm())
+		}
+	} else if badInfo.Mode().Perm() != 0o400 {
 		t.Fatalf("expected quarantined payload mode 0400, got %04o", badInfo.Mode().Perm())
 	}
 
@@ -278,7 +283,7 @@ func TestQuarantineBadFile_IsolatePermissionsRedactionAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat forensics json: %v", err)
 	}
-	if fInfo.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && fInfo.Mode().Perm() != 0o600 {
 		t.Fatalf("expected forensics report mode 0600, got %04o", fInfo.Mode().Perm())
 	}
 

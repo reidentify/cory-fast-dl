@@ -931,8 +931,16 @@ func savePartMetaAtomic(metaPath string, meta *types.PartMetadata) error {
 	if err := tmpFile.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmpPath, metaPath); err != nil {
-		return err
+	var renameErr error
+	for attempt := 0; attempt < 4; attempt++ {
+		renameErr = os.Rename(tmpPath, metaPath)
+		if renameErr == nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if renameErr != nil {
+		return renameErr
 	}
 	cleanup = false
 	return nil

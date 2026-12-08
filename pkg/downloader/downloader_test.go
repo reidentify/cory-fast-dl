@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -285,8 +286,15 @@ func TestDownloader_PoisonedMirrorRedAlertQuarantineAndFailClosedUnverified(t *t
 		t.Fatalf("expected populated QuarantinedPath and ForensicsPath, got %+v", res)
 	}
 	qStat, err := os.Stat(res.Verify.QuarantinedPath)
-	if err != nil || qStat.Mode().Perm() != 0o400 {
-		t.Fatalf("expected quarantined file mode 0400, stat=%+v err=%v", qStat, err)
+	if err != nil {
+		t.Fatalf("stat quarantined file: %v", err)
+	}
+	if runtime.GOOS == "windows" {
+		if qStat.Mode().Perm()&0o222 != 0 {
+			t.Fatalf("expected quarantined file to be read-only on Windows, got %04o", qStat.Mode().Perm())
+		}
+	} else if qStat.Mode().Perm() != 0o400 {
+		t.Fatalf("expected quarantined file mode 0400, stat=%+v", qStat)
 	}
 	if !strings.Contains(res.Verify.QuarantinedPath, types.QuarantineDirName) {
 		t.Fatalf("expected quarantine path inside %s, got %q", types.QuarantineDirName, res.Verify.QuarantinedPath)

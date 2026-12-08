@@ -499,17 +499,23 @@ func TestE2E3_SegmentedDownloadInterruptAndByteExactResume(t *testing.T) {
 		t.Fatalf("start first download subprocess: %v", err)
 	}
 
-	pollDeadline := time.Now().Add(10 * time.Second)
+	minRelayThreshold := int64(320 * 1024)
+	if runtime.GOOS == "windows" {
+		// On Windows, Process.Signal(os.Interrupt) falls back to hard Process.Kill(),
+		// so wait until >= 1150 KiB is relayed across 4 chunks (guaranteeing >= 256 KiB checkpoint flush).
+		minRelayThreshold = 1150 * 1024
+	}
+	pollDeadline := time.Now().Add(12 * time.Second)
 	readyToInterrupt := false
 	for time.Now().Before(pollDeadline) {
 		relayed := cluster.SlowSOCKS5Proxy.BytesRelayed()
 		_, partErr := os.Stat(partFile)
 		_, metaErr := os.Stat(metaFile)
-		if partErr == nil && metaErr == nil && relayed >= 320*1024 {
+		if partErr == nil && metaErr == nil && relayed >= minRelayThreshold {
 			readyToInterrupt = true
 			break
 		}
-		time.Sleep(20 * time.Millisecond)
+		time.Sleep(25 * time.Millisecond)
 	}
 	if !readyToInterrupt {
 		_ = cmd1.Process.Kill()
@@ -1244,14 +1250,18 @@ func TestE2E6_CLISelftest_TUINonTTYSafety_And_GUISubprocessAdversarial(t *testin
 			}
 		}
 
-		// Gracefully stop the GUI daemon via SIGINT and verify clean shutdown (exit 0).
+		// Gracefully stop the GUI daemon via SIGINT on Unix (or TerminateProcess on Windows).
 		sseCancel()
 		if err := interruptProcess(guiCmd); err != nil {
-			t.Fatalf("send SIGINT to gui subprocess: %v", err)
+			t.Fatalf("stop gui subprocess: %v", err)
 		}
-		if waitErr := guiCmd.Wait(); waitErr != nil {
+		waitErr := guiCmd.Wait()
+		if runtime.GOOS != "windows" && waitErr != nil {
 			t.Fatalf("expected GUI subprocess to shut down cleanly (exit 0) on SIGINT, got err=%v\nstderr=%s",
 				waitErr, guiStderr.String())
+		}
+		if strings.Contains(guiStderr.String(), "panic:") {
+			t.Fatalf("unexpected panic in GUI subprocess stderr:\n%s", guiStderr.String())
 		}
 	})
 
